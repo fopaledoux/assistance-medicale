@@ -1,0 +1,196 @@
+services:
+  backend:
+    build:
+      context: ./backend
+    container_name: medical_rag_backend
+    environment:
+      PROJECT_NAME: "${PROJECT_NAME:-Assistant Medical RAG avec LLMs}"
+      PROJECT_VERSION: "${PROJECT_VERSION:-0.1.0}"
+      API_PREFIX: "${API_PREFIX:-}"
+      POSTGRES_USER: "${POSTGRES_USER:-medical_user}"
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:-medical_password}"
+      POSTGRES_DB: "${POSTGRES_DB:-medical_rag}"
+      POSTGRES_HOST: "${POSTGRES_HOST:-postgres}"
+      POSTGRES_PORT: "${POSTGRES_PORT:-5432}"
+      SECRET_KEY: "${SECRET_KEY:-change-me-in-production}"
+      ACCESS_TOKEN_EXPIRE_MINUTES: "${ACCESS_TOKEN_EXPIRE_MINUTES:-60}"
+      STORAGE_BACKEND: "${STORAGE_BACKEND:-local}"
+      STORAGE_LOCAL_ROOT: "${STORAGE_LOCAL_ROOT:-/app/data}"
+      RAW_DOCUMENTS_PATH: "${RAW_DOCUMENTS_PATH:-/app/data/raw}"
+      UPLOAD_DOCUMENTS_PATH: "${UPLOAD_DOCUMENTS_PATH:-/app/data/raw}"
+      PROCESSED_DOCUMENTS_PATH: "${PROCESSED_DOCUMENTS_PATH:-/app/data/processed}"
+      CHUNKS_PATH: "${CHUNKS_PATH:-/app/data/processed/chunks.jsonl}"
+      INGESTION_MANIFEST_PATH: "${INGESTION_MANIFEST_PATH:-/app/data/processed/ingestion_manifest.jsonl}"
+      CHROMA_DB_PATH: "${CHROMA_DB_PATH:-/app/data/chroma}"
+      DOCUMENT_AUTO_PROCESSING_ENABLED: "${DOCUMENT_AUTO_PROCESSING_ENABLED:-true}"
+      S3_ENDPOINT_URL: "${S3_ENDPOINT_URL:-http://minio:9000}"
+      S3_ACCESS_KEY_ID: "${S3_ACCESS_KEY_ID:-minioadmin}"
+      S3_SECRET_ACCESS_KEY: "${S3_SECRET_ACCESS_KEY:-minioadmin}"
+      S3_BUCKET_NAME: "${S3_BUCKET_NAME:-medical-rag-documents}"
+      S3_REGION_NAME: "${S3_REGION_NAME:-us-east-1}"
+      INGESTION_CHUNK_SIZE: "${INGESTION_CHUNK_SIZE:-1200}"
+      INGESTION_CHUNK_OVERLAP: "${INGESTION_CHUNK_OVERLAP:-200}"
+      CHROMA_PERSIST_DIR: "${CHROMA_PERSIST_DIR:-/app/data/chroma}"
+      CHROMA_COLLECTION_NAME: "${CHROMA_COLLECTION_NAME:-medical_rag_chunks}"
+      EMBEDDING_MODEL_NAME: "${EMBEDDING_MODEL_NAME:-hashing-mvp-384}"
+      EMBEDDING_DIMENSIONS: "${EMBEDDING_DIMENSIONS:-384}"
+      BIOBERT_MODEL_NAME: "${BIOBERT_MODEL_NAME:-pritamdeka/BioBERT-mnli-snli-scinli-scitail-mednli-stsb}"
+      BIOBERT_DEVICE: "${BIOBERT_DEVICE:-cpu}"
+      BIOBERT_BATCH_SIZE: "${BIOBERT_BATCH_SIZE:-16}"
+      BIOBERT_NORMALIZE_EMBEDDINGS: "${BIOBERT_NORMALIZE_EMBEDDINGS:-true}"
+      HF_HOME: "${HF_HOME:-/app/models/huggingface}"
+      RAG_MIN_SIMILARITY: "${RAG_MIN_SIMILARITY:-0.2}"
+      RAG_RETRIEVER_BACKEND: "${RAG_RETRIEVER_BACKEND:-wikipedia}"
+      WIKIPEDIA_LANG: "${WIKIPEDIA_LANG:-fr}"
+      WIKIPEDIA_TOP_K_RESULTS: "${WIKIPEDIA_TOP_K_RESULTS:-3}"
+      WIKIPEDIA_MAX_CHARS_PER_DOC: "${WIKIPEDIA_MAX_CHARS_PER_DOC:-2500}"
+      WIKIPEDIA_MEDICAL_ONLY: "${WIKIPEDIA_MEDICAL_ONLY:-true}"
+      WIKIPEDIA_MEDICAL_SEARCH_MULTIPLIER: "${WIKIPEDIA_MEDICAL_SEARCH_MULTIPLIER:-4}"
+      OLLAMA_BASE_URL: "${OLLAMA_BASE_URL_DOCKER:-http://ollama:11434}"
+      OLLAMA_MODEL: "${OLLAMA_MODEL:-llama3.2:3b}"
+      OLLAMA_TIMEOUT_SECONDS: "${OLLAMA_TIMEOUT_SECONDS:-600}"
+      OLLAMA_KEEP_ALIVE: "${OLLAMA_KEEP_ALIVE:-30m}"
+      OLLAMA_TEMPERATURE: "${OLLAMA_TEMPERATURE:-0.2}"
+      OLLAMA_NUM_PREDICT: "${OLLAMA_NUM_PREDICT:-512}"
+      MLFLOW_TRACKING_ENABLED: "${MLFLOW_TRACKING_ENABLED:-true}"
+      MLFLOW_TRACKING_URI: "${MLFLOW_TRACKING_URI:-http://mlflow:5000}"
+      MLFLOW_EXPERIMENT_NAME: "${MLFLOW_EXPERIMENT_NAME:-medical-rag}"
+      ANONYMIZED_TELEMETRY: "FALSE"
+      CORS_ORIGINS: '${CORS_ORIGINS:-["http://localhost:5173"]}'
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./backend/app:/app/app
+      - ./data:/app/data
+      - huggingface_cache:/app/models/huggingface
+    depends_on:
+      postgres:
+        condition: service_healthy
+      mlflow:
+        condition: service_started
+      ollama:
+        condition: service_healthy
+      ollama-models:
+        condition: service_completed_successfully
+    networks:
+      - medical_rag_network
+
+  frontend:
+    build:
+      context: ./frontend
+    container_name: medical_rag_frontend
+    environment:
+      VITE_API_BASE_URL: "${VITE_API_BASE_URL:-http://localhost:8000}"
+    ports:
+      - "5173:5173"
+    volumes:
+      - ./frontend/src:/app/src
+      - ./frontend/index.html:/app/index.html
+      - ./frontend/tailwind.config.js:/app/tailwind.config.js
+      - ./frontend/postcss.config.js:/app/postcss.config.js
+      - ./frontend/vite.config.ts:/app/vite.config.ts
+    depends_on:
+      - backend
+    networks:
+      - medical_rag_network
+
+  postgres:
+    image: postgres:16-alpine
+    container_name: medical_rag_postgres
+    environment:
+      POSTGRES_USER: "${POSTGRES_USER:-medical_user}"
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:-medical_password}"
+      POSTGRES_DB: "${POSTGRES_DB:-medical_rag}"
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "pg_isready -U ${POSTGRES_USER:-medical_user} -d ${POSTGRES_DB:-medical_rag}",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - medical_rag_network
+
+  ollama:
+    image: ollama/ollama:latest
+    container_name: medical_rag_ollama
+    ports:
+      - "11434:11434"
+    volumes:
+      - ollama_data:/root/.ollama
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+    networks:
+      - medical_rag_network
+
+  ollama-models:
+    image: ollama/ollama:latest
+    container_name: medical_rag_ollama_models
+    command: ["pull", "${OLLAMA_MODEL:-llama3.2:3b}"]
+    environment:
+      OLLAMA_HOST: "http://ollama:11434"
+    depends_on:
+      ollama:
+        condition: service_healthy
+    networks:
+      - medical_rag_network
+
+  mlflow:
+    image: ghcr.io/mlflow/mlflow:v2.19.0
+    container_name: medical_rag_mlflow
+    command:
+      [
+        "mlflow",
+        "server",
+        "--host",
+        "0.0.0.0",
+        "--port",
+        "5000",
+        "--backend-store-uri",
+        "sqlite:////mlflow/mlflow.db",
+        "--default-artifact-root",
+        "/mlflow/artifacts",
+      ]
+    ports:
+      - "5000:5000"
+    volumes:
+      - mlflow_data:/mlflow
+    networks:
+      - medical_rag_network
+
+  minio:
+    image: minio/minio:latest
+    container_name: medical_rag_minio
+    profiles:
+      - minio
+    command: ["server", "/data", "--console-address", ":9001"]
+    environment:
+      MINIO_ROOT_USER: "${MINIO_ROOT_USER:-minioadmin}"
+      MINIO_ROOT_PASSWORD: "${MINIO_ROOT_PASSWORD:-minioadmin}"
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    volumes:
+      - minio_data:/data
+    networks:
+      - medical_rag_network
+
+volumes:
+  postgres_data:
+  ollama_data:
+  mlflow_data:
+  minio_data:
+  huggingface_cache:
+
+networks:
+  medical_rag_network:
+    driver: bridge
