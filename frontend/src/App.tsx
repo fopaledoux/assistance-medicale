@@ -411,11 +411,15 @@ function AppShell({
   const nav = [
     { id: "chat" as const, label: "Chat medical", icon: MessageSquare },
     { id: "history" as const, label: "Historique", icon: History },
-    {
-      id: "documents" as const,
-      label: audience === "admin" ? "Documents admin" : "Mes documents",
-      icon: FileText,
-    },
+    ...(audience === "admin"
+      ? [
+          {
+            id: "documents" as const,
+            label: "Documents admin",
+            icon: FileText,
+          },
+        ]
+      : []),
   ];
 
   return (

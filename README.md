@@ -2,7 +2,7 @@
 
 Application web d'assistant medical en francais basee sur une architecture RAG en ligne.
 Le projet sera construit progressivement avec FastAPI, React, PostgreSQL,
-LangChain LCEL, Wikipedia, Ollama, Chroma optionnel, MLflow et Docker Compose.
+LangChain LCEL, Wikipedia, Ollama, Chroma optionnel, MLflow 3 et Docker Compose.
 
 > Phase actuelle : RAG principal Wikipedia/LCEL/Ollama, avec Chroma local disponible en option.
 
@@ -92,7 +92,7 @@ LangChain LCEL, Wikipedia, Ollama, Chroma optionnel, MLflow et Docker Compose.
 
 ## Objectif de la Phase 10
 
-- Ajouter MLflow dans Docker Compose.
+- Ajouter MLflow 3 dans Docker Compose.
 - Logger chaque question RAG avec les parametres et metriques utiles.
 - Ajouter `app/evaluation/mlflow_tracker.py`.
 - Ajouter un feedback utilisateur utile/pas utile et note de 1 a 5.
@@ -570,12 +570,23 @@ reponse sont tout de meme stockees dans l'historique de chat.
 
 ## MLflow et feedback
 
-MLflow est expose sur <http://localhost:5000>. Le backend logge chaque question
+MLflow 3 est expose sur <http://localhost:5000>. Le backend logge chaque question
 RAG dans l'experiment `medical-rag` lorsque `MLFLOW_TRACKING_ENABLED=true`.
+Le client Python backend et le serveur MLflow sont alignes sur la meme version
+majeure pour eviter les incompatibilites 2.x/3.x.
+
+Dans l'interface MLflow 3.13.0, les questions RAG sont visibles a deux
+endroits :
+
+- `Experiments` -> `medical-rag` : runs `rag_question` avec parametres,
+  metriques, tags et artefacts.
+- `Traces` : trace `rag_question` avec apercu de la question, apercu de la
+  reponse, utilisateur, session, sources, confiance et flags de securite.
 
 Parametres et metriques logges :
 
 - `model_name`
+- `retriever_backend`
 - `top_k`
 - `chunk_size`
 - `similarity_threshold`
@@ -583,13 +594,40 @@ Parametres et metriques logges :
 - `number_of_sources`
 - `confidence_score`
 
+Tags utiles :
+
+- `app`
+- `feature`
+- `confidence`
+- `refused`
+- `retriever_backend`
+- `question_preview`
+- `answer_preview`
+- `tracking_backend`
+- `mlflow_major_version`
+- `mlflow_client_version`
+
+Artefacts crees par run :
+
+- `rag/request_response.json` : payload complet question, reponse, sources,
+  garde-fous et metadonnees.
+- `rag/answer.md` : rendu Markdown lisible dans l'UI.
+
 Configuration :
 
 ```env
 MLFLOW_TRACKING_ENABLED=true
 MLFLOW_TRACKING_URI=http://mlflow:5000
 MLFLOW_EXPERIMENT_NAME=medical-rag
+MLFLOW_VERSION=v3.13.0
+MLFLOW_BACKEND_STORE_URI=sqlite:////mlflow/mlflow.db
+MLFLOW_ARTIFACT_ROOT=/mlflow/artifacts
+MLFLOW_ALLOWED_HOSTS=localhost,localhost:5000,127.0.0.1,127.0.0.1:5000,mlflow,mlflow:5000,medical_rag_mlflow,medical_rag_mlflow:5000
 ```
+
+MLflow 3 active une validation de l'en-tete `Host`. La variable
+`MLFLOW_ALLOWED_HOSTS` autorise donc a la fois l'acces local depuis le
+navigateur et l'appel interne Docker du backend vers `http://mlflow:5000`.
 
 Endpoint feedback protege :
 

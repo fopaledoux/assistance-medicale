@@ -55,6 +55,10 @@ services:
       MLFLOW_TRACKING_ENABLED: "${MLFLOW_TRACKING_ENABLED:-true}"
       MLFLOW_TRACKING_URI: "${MLFLOW_TRACKING_URI:-http://mlflow:5000}"
       MLFLOW_EXPERIMENT_NAME: "${MLFLOW_EXPERIMENT_NAME:-medical-rag}"
+      MLFLOW_VERSION: "${MLFLOW_VERSION:-v3.13.0}"
+      MLFLOW_BACKEND_STORE_URI: "${MLFLOW_BACKEND_STORE_URI:-sqlite:////mlflow/mlflow.db}"
+      MLFLOW_ARTIFACT_ROOT: "${MLFLOW_ARTIFACT_ROOT:-/mlflow/artifacts}"
+      GIT_PYTHON_REFRESH: "quiet"
       ANONYMIZED_TELEMETRY: "FALSE"
       CORS_ORIGINS: '${CORS_ORIGINS:-["http://localhost:5173"]}'
     ports:
@@ -67,7 +71,7 @@ services:
       postgres:
         condition: service_healthy
       mlflow:
-        condition: service_started
+        condition: service_healthy
       ollama:
         condition: service_healthy
       ollama-models:
@@ -145,25 +149,33 @@ services:
       - medical_rag_network
 
   mlflow:
-    image: ghcr.io/mlflow/mlflow:v2.19.0
+    image: "ghcr.io/mlflow/mlflow:${MLFLOW_VERSION:-v3.13.0}"
     container_name: medical_rag_mlflow
+    environment:
+      GIT_PYTHON_REFRESH: "quiet"
+      MLFLOW_BACKEND_STORE_URI: "${MLFLOW_BACKEND_STORE_URI:-sqlite:////mlflow/mlflow.db}"
+      MLFLOW_ARTIFACT_ROOT: "${MLFLOW_ARTIFACT_ROOT:-/mlflow/artifacts}"
+      MLFLOW_ALLOWED_HOSTS: "${MLFLOW_ALLOWED_HOSTS:-localhost,localhost:5000,127.0.0.1,127.0.0.1:5000,mlflow,mlflow:5000,medical_rag_mlflow,medical_rag_mlflow:5000}"
     command:
       [
-        "mlflow",
-        "server",
-        "--host",
-        "0.0.0.0",
-        "--port",
-        "5000",
-        "--backend-store-uri",
-        "sqlite:////mlflow/mlflow.db",
-        "--default-artifact-root",
-        "/mlflow/artifacts",
+        "sh",
+        "-c",
+        "mkdir -p \"$${MLFLOW_ARTIFACT_ROOT}\" && mlflow server --host 0.0.0.0 --port 5000 --backend-store-uri \"$${MLFLOW_BACKEND_STORE_URI}\" --default-artifact-root \"$${MLFLOW_ARTIFACT_ROOT}\" --allowed-hosts \"$${MLFLOW_ALLOWED_HOSTS}\"",
       ]
     ports:
       - "5000:5000"
     volumes:
       - mlflow_data:/mlflow
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "python -c \"import urllib.request; urllib.request.urlopen('http://localhost:5000/health', timeout=2)\"",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
     networks:
       - medical_rag_network
 

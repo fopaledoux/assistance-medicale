@@ -105,6 +105,11 @@ def answer_question(
         )
         log_rag_trace(
             started_at=started_at,
+            question=question,
+            answer=answer_text,
+            sources=[],
+            cautions=cautions,
+            safety_flags=safety_assessment.flags,
             current_user=current_user,
             top_k=top_k,
             threshold=threshold,
@@ -190,6 +195,11 @@ def answer_question(
     )
     log_rag_trace(
         started_at=started_at,
+        question=question,
+        answer=answer_text,
+        sources=sources,
+        cautions=cautions,
+        safety_flags=safety_assessment.flags,
         current_user=current_user,
         top_k=top_k,
         threshold=threshold,
@@ -236,6 +246,11 @@ def search_relevant_sources(
 def log_rag_trace(
     *,
     started_at: float,
+    question: str,
+    answer: str,
+    sources: list[RagSource],
+    cautions: list[str],
+    safety_flags: list[str],
     current_user: User,
     top_k: int,
     threshold: float,
@@ -249,13 +264,19 @@ def log_rag_trace(
 ) -> None:
     log_rag_question(
         RagQuestionTrace(
+            question=question,
+            answer=answer,
             model_name=model_name,
+            retriever_backend=settings.RAG_RETRIEVER_BACKEND,
             top_k=top_k,
             chunk_size=settings.INGESTION_CHUNK_SIZE,
             similarity_threshold=threshold,
             response_time=perf_counter() - started_at,
             number_of_sources=number_of_sources,
             confidence=confidence,
+            sources=[source.model_dump(mode="json") for source in sources],
+            cautions=cautions,
+            safety_flags=safety_flags,
             user_id=current_user.id,
             session_id=chat_session_id,
             question_message_id=question_message_id,

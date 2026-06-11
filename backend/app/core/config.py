@@ -61,6 +61,14 @@ class Settings(BaseSettings):
     MLFLOW_TRACKING_ENABLED: bool = False
     MLFLOW_TRACKING_URI: str = "http://mlflow:5000"
     MLFLOW_EXPERIMENT_NAME: str = "medical-rag"
+    MLFLOW_VERSION: str = "v3.13.0"
+    MLFLOW_BACKEND_STORE_URI: str = "sqlite:////mlflow/mlflow.db"
+    MLFLOW_ARTIFACT_ROOT: str = "/mlflow/artifacts"
+    MLFLOW_ALLOWED_HOSTS: str = (
+        "localhost,localhost:5000,127.0.0.1,127.0.0.1:5000,"
+        "mlflow,mlflow:5000,"
+        "medical_rag_mlflow,medical_rag_mlflow:5000"
+    )
 
     CORS_ORIGINS: list[str] = ["http://localhost:5173"]
 
