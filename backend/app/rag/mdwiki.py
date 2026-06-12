@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import re
 from typing import Any
-import unicodedata
 
 import httpx
 from langchain_core.prompts import ChatPromptTemplate
@@ -11,6 +10,7 @@ from langchain_ollama import OllamaLLM
 
 from app.core.config import settings
 from app.rag.llm import LLMError
+from app.rag.query_correction import correct_medical_query, normalize_for_match
 from app.rag.vectorstore import VectorSearchResult
 
 
@@ -96,6 +96,23 @@ class MDWikiRetriever:
 
     def search(self, query: str, *, top_k: int | None = None) -> list[VectorSearchResult]:
         limit = top_k or self.top_k_results
+        corrected_query = correct_medical_query(query)
+        results = self._search_once(corrected_query, limit=limit)
+        if results or normalize_for_match(corrected_query) == normalize_for_match(query):
+            return annotate_query_metadata(
+                results,
+                original_query=query,
+                query_used=corrected_query,
+            )
+
+        results = self._search_once(query, limit=limit)
+        return annotate_query_metadata(
+            results,
+            original_query=query,
+            query_used=query,
+        )
+
+    def _search_once(self, query: str, *, limit: int) -> list[VectorSearchResult]:
         candidate_limit = self._candidate_limit(limit)
         retriever = self._retriever or self._create_retriever(top_k=candidate_limit)
         try:
@@ -385,10 +402,19 @@ def is_medical_source(result: VectorSearchResult) -> bool:
     return len(matches) >= 2
 
 
-def normalize_for_match(value: str) -> str:
-    normalized = unicodedata.normalize("NFKD", value.lower())
-    return "".join(
-        character
-        for character in normalized
-        if not unicodedata.combining(character)
-    )
+def annotate_query_metadata(
+    results: list[VectorSearchResult],
+    *,
+    original_query: str,
+    query_used: str,
+) -> list[VectorSearchResult]:
+    query_was_corrected = normalize_for_match(original_query) != normalize_for_match(query_used)
+    for result in results:
+        result.metadata.update(
+            {
+                "original_query": original_query,
+                "query_used": query_used,
+                "query_was_corrected": query_was_corrected,
+            }
+        )
+    return results

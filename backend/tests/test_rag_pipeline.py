@@ -37,6 +37,7 @@ def reset_database(monkeypatch: pytest.MonkeyPatch) -> None:
 class FakeVectorStore:
     def __init__(self, results: list[VectorSearchResult]) -> None:
         self.results = results
+        self.queries: list[str] = []
 
     def search(
         self,
@@ -45,6 +46,7 @@ class FakeVectorStore:
         top_k: int,
         min_similarity: float,
     ) -> list[VectorSearchResult]:
+        self.queries.append(query)
         return self.results[:top_k]
 
 
@@ -145,6 +147,40 @@ def test_answer_question_returns_french_answer_sources_and_stores_messages() -> 
     assert "confidence" not in stored_payload
     assert "score" not in stored_payload["sources"][0]
     assert "text" not in stored_payload["sources"][0]
+
+
+def test_answer_question_corrects_medical_typos_before_vector_search() -> None:
+    user, _headers = create_user_and_headers()
+    result = VectorSearchResult(
+        id="doc-typo:0001",
+        text="La grippe peut provoquer de la fievre et des symptomes respiratoires.",
+        similarity=0.82,
+        metadata={
+            "document_id": "doc-typo",
+            "chunk_id": "doc-typo:0001",
+            "title": "Guide grippe",
+            "source": "raw/grippe.txt",
+            "source_url": "",
+            "page": 1,
+            "section": "symptomes",
+            "document_type": "txt",
+        },
+        citation={"label": "grippe.txt, page 1, chunk 1"},
+    )
+    vectorstore = FakeVectorStore([result])
+
+    with next_db_session() as db:
+        response = answer_question(
+            db,
+            current_user=db.get(user_models.User, user.id),
+            question="Quels sont les symtomes de la grippee ?",
+            vectorstore=vectorstore,
+            llm_service=FakeLLM(),
+        )
+
+    assert vectorstore.queries == ["quels sont les symptomes de la grippe"]
+    assert response.refused is False
+    assert response.sources[0].chunk_id == "doc-typo:0001"
 
 
 def test_rag_feedback_is_stored_and_updated_for_answer() -> None:

@@ -17,6 +17,12 @@ class FakeRetriever:
         return [FakeDocument()]
 
 
+class FakeCorrectedRetriever:
+    def invoke(self, query: str):
+        assert query == "tuberculose"
+        return [FakeDocument()]
+
+
 class FakeNonMedicalDocument:
     page_content = "Paris est la capitale de la France et une grande destination touristique."
     metadata = {
@@ -43,6 +49,17 @@ def test_mdwiki_retriever_converts_wikipedia_documents_to_sources() -> None:
     assert results[0].metadata["source"] == "Wikipedia"
     assert results[0].metadata["document_type"] == "wikipedia"
     assert results[0].metadata["source_url"] == "https://fr.wikipedia.org/wiki/Tuberculose"
+
+
+def test_mdwiki_retriever_corrects_medical_typos_before_search() -> None:
+    retriever = MDWikiRetriever(retriever=FakeCorrectedRetriever())
+
+    results = retriever.search("tuberculosee", top_k=1)
+
+    assert len(results) == 1
+    assert results[0].metadata["original_query"] == "tuberculosee"
+    assert results[0].metadata["query_used"] == "tuberculose"
+    assert results[0].metadata["query_was_corrected"] is True
 
 
 def test_mdwiki_retriever_keeps_only_medical_sources() -> None:

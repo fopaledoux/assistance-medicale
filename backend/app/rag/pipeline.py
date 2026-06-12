@@ -10,6 +10,7 @@ from app.evaluation.mlflow_tracker import RagQuestionTrace, log_rag_question
 from app.rag.llm import LLMError, OllamaLLMService, get_llm_service
 from app.rag.mdwiki import MDWikiRetriever, generate_mdwiki_answer
 from app.rag.prompts import MEDICAL_SYSTEM_PROMPT, build_medical_rag_prompt
+from app.rag.query_correction import correct_medical_query, normalize_for_match
 from app.rag.schemas import RagAskResponse, RagSource
 from app.rag.vectorstore import ChromaVectorStore, VectorSearchResult
 from app.safety.medical_guardrails import (
@@ -232,15 +233,74 @@ def search_relevant_sources(
     min_similarity: float,
     vectorstore: ChromaVectorStore | None,
 ) -> list[VectorSearchResult]:
+    corrected_query = correct_medical_query(query)
     if vectorstore is not None:
-        return vectorstore.search(query, top_k=top_k, min_similarity=min_similarity)
+        return search_vectorstore_with_query_fallback(
+            vectorstore,
+            original_query=query,
+            corrected_query=corrected_query,
+            top_k=top_k,
+            min_similarity=min_similarity,
+        )
 
     if settings.RAG_RETRIEVER_BACKEND.lower() == "chroma":
         store = ChromaVectorStore()
-        return store.search(query, top_k=top_k, min_similarity=min_similarity)
+        return search_vectorstore_with_query_fallback(
+            store,
+            original_query=query,
+            corrected_query=corrected_query,
+            top_k=top_k,
+            min_similarity=min_similarity,
+        )
 
     retriever = MDWikiRetriever(top_k_results=top_k)
     return retriever.search(query, top_k=top_k)
+
+
+def search_vectorstore_with_query_fallback(
+    vectorstore: ChromaVectorStore,
+    *,
+    original_query: str,
+    corrected_query: str,
+    top_k: int,
+    min_similarity: float,
+) -> list[VectorSearchResult]:
+    results = vectorstore.search(
+        corrected_query,
+        top_k=top_k,
+        min_similarity=min_similarity,
+    )
+    if results or normalize_for_match(corrected_query) == normalize_for_match(original_query):
+        return annotate_query_metadata(
+            results,
+            original_query=original_query,
+            query_used=corrected_query,
+        )
+
+    results = vectorstore.search(
+        original_query,
+        top_k=top_k,
+        min_similarity=min_similarity,
+    )
+    return annotate_query_metadata(
+        results,
+        original_query=original_query,
+        query_used=original_query,
+    )
+
+
+def annotate_query_metadata(
+    results: list[VectorSearchResult],
+    *,
+    original_query: str,
+    query_used: str,
+) -> list[VectorSearchResult]:
+    query_was_corrected = normalize_for_match(original_query) != normalize_for_match(query_used)
+    for result in results:
+        result.metadata.setdefault("original_query", original_query)
+        result.metadata.setdefault("query_used", query_used)
+        result.metadata.setdefault("query_was_corrected", query_was_corrected)
+    return results
 
 
 def log_rag_trace(
