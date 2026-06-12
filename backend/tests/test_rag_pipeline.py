@@ -15,8 +15,9 @@ from app.documents import models as document_models  # noqa: F401
 from app.evaluation import models as evaluation_models  # noqa: F401
 from app.evaluation.models import RagFeedback
 from app.main import app
+from app.rag import pipeline as rag_pipeline
 from app.rag.llm import LLMResponse, OllamaLLMService
-from app.rag.pipeline import answer_question
+from app.rag.pipeline import answer_question, search_relevant_sources
 from app.rag.vectorstore import VectorSearchResult
 from app.users import models as user_models  # noqa: F401
 
@@ -181,6 +182,70 @@ def test_answer_question_corrects_medical_typos_before_vector_search() -> None:
     assert vectorstore.queries == ["quels sont les symptomes de la grippe"]
     assert response.refused is False
     assert response.sources[0].chunk_id == "doc-typo:0001"
+
+
+def test_search_relevant_sources_enriches_context_with_google_scholar(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    primary_result = VectorSearchResult(
+        id="doc-primary:0001",
+        text="La grippe peut provoquer une fievre.",
+        similarity=0.82,
+        metadata={
+            "document_id": "doc-primary",
+            "chunk_id": "doc-primary:0001",
+            "title": "Guide grippe",
+            "source": "raw/grippe.txt",
+            "source_url": "",
+            "page": 1,
+            "section": "symptomes",
+            "document_type": "txt",
+        },
+        citation={"label": "grippe.txt, page 1, chunk 1"},
+    )
+    scholar_result = VectorSearchResult(
+        id="google-scholar:influenza:1",
+        text="Influenza studies describe fever, cough and respiratory symptoms.",
+        similarity=0.72,
+        metadata={
+            "document_id": "https://example.org/influenza-study",
+            "chunk_id": "google-scholar:influenza:1",
+            "title": "Clinical features of influenza infection",
+            "source": "Google Scholar",
+            "source_url": "https://example.org/influenza-study",
+            "page": 0,
+            "section": "Journal medical, 2024",
+            "document_type": "google_scholar",
+            "citation_label": "Clinical features of influenza infection (Google Scholar)",
+        },
+        citation={"label": "Clinical features of influenza infection (Google Scholar)"},
+    )
+
+    class FakeScholarRetriever:
+        is_configured = True
+
+        def search(self, query: str, *, top_k: int | None = None):
+            assert query == "grippe"
+            assert top_k == settings.GOOGLE_SCHOLAR_TOP_K_RESULTS
+            return [scholar_result]
+
+    monkeypatch.setattr(
+        rag_pipeline,
+        "GoogleScholarRetriever",
+        lambda: FakeScholarRetriever(),
+    )
+
+    results = search_relevant_sources(
+        "grippe",
+        top_k=2,
+        min_similarity=0.2,
+        vectorstore=FakeVectorStore([primary_result]),
+    )
+
+    assert [result.metadata["source"] for result in results] == [
+        "raw/grippe.txt",
+        "Google Scholar",
+    ]
 
 
 def test_rag_feedback_is_stored_and_updated_for_answer() -> None:

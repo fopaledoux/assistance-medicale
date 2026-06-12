@@ -43,3 +43,31 @@ Consignes de reponse :
 - Si le contexte ne suffit pas, dis-le clairement.
 - Ne mets pas l'avertissement medical dans le texte genere; il est affiche separement.
 """.strip()
+
+
+def build_french_clarity_rewrite_prompt(
+    *,
+    question: str,
+    original_answer: str,
+    context_blocks: list[str],
+) -> str:
+    context = "\n\n".join(context_blocks)
+    return f"""
+Question utilisateur :
+{question}
+
+Reponse a reformuler :
+{original_answer}
+
+Contexte documentaire autorise :
+{context}
+
+Consignes de reformulation :
+- Reformule uniquement en francais clair, naturel et prudent.
+- Conserve strictement le sens medical de la reponse initiale.
+- N'ajoute aucune information absente de la reponse ou du contexte.
+- Garde les citations et les references aux sources si elles sont presentes.
+- Ne donne pas de diagnostic definitif.
+- Ne prescris pas de traitement personnalise.
+- Si une incertitude est presente, conserve-la explicitement.
+""".strip()

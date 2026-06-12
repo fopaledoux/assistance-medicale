@@ -50,6 +50,12 @@ class Settings(BaseSettings):
     WIKIPEDIA_MAX_CHARS_PER_DOC: int = 2500
     WIKIPEDIA_MEDICAL_ONLY: bool = True
     WIKIPEDIA_MEDICAL_SEARCH_MULTIPLIER: int = 4
+    GOOGLE_SCHOLAR_ENABLED: bool = True
+    GOOGLE_SCHOLAR_SERPAPI_KEY: str | None = None
+    GOOGLE_SCHOLAR_TOP_K_RESULTS: int = 2
+    GOOGLE_SCHOLAR_LANG: str = "fr"
+    GOOGLE_SCHOLAR_TIMEOUT_SECONDS: float = 15.0
+    GOOGLE_SCHOLAR_MEDICAL_ONLY: bool = True
 
     OLLAMA_BASE_URL: str = "http://localhost:11434"
     OLLAMA_MODEL: str = "llama3.2:3b"
@@ -57,6 +63,8 @@ class Settings(BaseSettings):
     OLLAMA_KEEP_ALIVE: str = "30m"
     OLLAMA_TEMPERATURE: float = 0.2
     OLLAMA_NUM_PREDICT: int = 512
+    LLM_REFORMULATION_ENABLED: bool = True
+    OLLAMA_REFORMULATION_MODEL: str = "llama3.2:3b"
 
     MLFLOW_TRACKING_ENABLED: bool = False
     MLFLOW_TRACKING_URI: str = "http://mlflow:5000"

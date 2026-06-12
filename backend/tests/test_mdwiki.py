@@ -85,7 +85,7 @@ def test_generate_mdwiki_answer_uses_lcel_prompt() -> None:
 
     def fake_llm(prompt) -> str:
         rendered = prompt.to_string()
-        assert "Articles de reference" in rendered
+        assert "Sources de reference" in rendered
         assert "Tuberculose" in rendered
         return "Selon [S1], la tuberculose est une maladie infectieuse."
 

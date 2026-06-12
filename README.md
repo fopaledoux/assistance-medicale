@@ -436,6 +436,12 @@ WIKIPEDIA_TOP_K_RESULTS=3
 WIKIPEDIA_MAX_CHARS_PER_DOC=2500
 WIKIPEDIA_MEDICAL_ONLY=true
 WIKIPEDIA_MEDICAL_SEARCH_MULTIPLIER=4
+GOOGLE_SCHOLAR_ENABLED=true
+GOOGLE_SCHOLAR_SERPAPI_KEY=
+GOOGLE_SCHOLAR_TOP_K_RESULTS=2
+GOOGLE_SCHOLAR_LANG=fr
+GOOGLE_SCHOLAR_TIMEOUT_SECONDS=15
+GOOGLE_SCHOLAR_MEDICAL_ONLY=true
 ```
 
 ## Ollama et Llama 3.2
@@ -505,6 +511,11 @@ ne conserver que des articles a signal medical explicite, construit un prompt
 avec `ChatPromptTemplate`, puis execute une chaine LCEL avec `OllamaLLM`. Le
 backend conserve les garde-fous medicaux, l'historique de chat, les citations,
 le feedback et le logging MLflow.
+
+Si `GOOGLE_SCHOLAR_SERPAPI_KEY` est renseignee, le pipeline ajoute aussi des
+publications Google Scholar via SerpAPI au contexte RAG. Cette source enrichit
+Wikipedia ou Chroma sans les remplacer; si la cle est absente ou si l'API est
+indisponible, le backend continue avec les sources principales.
 
 Pour revenir au RAG local Chroma :
 

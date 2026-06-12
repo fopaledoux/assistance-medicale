@@ -30,8 +30,10 @@ MEDICAL_SOURCE_KEYWORDS = {
     "cardiologie",
     "chirurgie",
     "clinique",
+    "clinical",
     "diabete",
     "diagnostic",
+    "disease",
     "douleur",
     "epidemiologie",
     "examen medical",
@@ -40,6 +42,7 @@ MEDICAL_SOURCE_KEYWORDS = {
     "grippe",
     "hopital",
     "hypertension",
+    "influenza",
     "infection",
     "infectieuse",
     "infectieux",
@@ -51,8 +54,10 @@ MEDICAL_SOURCE_KEYWORDS = {
     "patient",
     "pathologie",
     "pharmacologie",
+    "patient",
     "physiologie",
     "pneumonie",
+    "respiratory",
     "psychiatrie",
     "sante",
     "soin",
@@ -386,4 +391,3 @@ def is_medical_source(result: VectorSearchResult) -> bool:
         if keyword in text_haystack
     }
     return len(matches) >= 2
-

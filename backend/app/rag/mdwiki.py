@@ -58,8 +58,8 @@ MEDICAL_SOURCE_KEYWORDS = {
 
 MDWIKI_PROMPT = ChatPromptTemplate.from_template(
     """
-Tu es un assistant medical. Reponds a la question en te basant uniquement sur les articles encyclopediques fournis.
-Si tu ne trouves pas la reponse dans les articles, dis que tu ne sais pas.
+Tu es un assistant medical. Reponds a la question en te basant uniquement sur les sources de reference fournies.
+Si tu ne trouves pas la reponse dans les sources, dis que tu ne sais pas.
 Tu reponds toujours en francais.
 Tu ne poses jamais de diagnostic definitif.
 Tu ne prescris pas de traitement personnalise.
@@ -68,7 +68,7 @@ N'ajoute pas l'avertissement medical final dans le texte genere; l'application l
 Garde-fous detectes :
 {safety_cautions}
 
-Articles de reference :
+Sources de reference :
 {context}
 
 Question : {question}
@@ -326,7 +326,11 @@ class MDWikiRetriever:
 
 def build_mdwiki_context(results: list[VectorSearchResult]) -> str:
     return "\n\n".join(
-        f"[S{index}] {result.metadata.get('title') or 'Article Wikipedia'}\n{result.text}"
+        (
+            f"[S{index}] {result.metadata.get('title') or 'Source documentaire'} "
+            f"({result.metadata.get('source') or 'source'})\n"
+            f"{result.text}"
+        )
         for index, result in enumerate(results, start=1)
     )
 

@@ -12,6 +12,7 @@ from app.rag.mdwiki import MDWikiRetriever, generate_mdwiki_answer
 from app.rag.prompts import MEDICAL_SYSTEM_PROMPT, build_medical_rag_prompt
 from app.rag.query_correction import correct_medical_query, normalize_for_match
 from app.rag.schemas import RagAskResponse, RagSource
+from app.rag.scholar import GoogleScholarAPIError, GoogleScholarRetriever
 from app.rag.vectorstore import ChromaVectorStore, VectorSearchResult
 from app.safety.medical_guardrails import (
     CONFIDENCE_INSUFFICIENT,
@@ -235,26 +236,29 @@ def search_relevant_sources(
 ) -> list[VectorSearchResult]:
     corrected_query = correct_medical_query(query)
     if vectorstore is not None:
-        return search_vectorstore_with_query_fallback(
+        primary_results = search_vectorstore_with_query_fallback(
             vectorstore,
             original_query=query,
             corrected_query=corrected_query,
             top_k=top_k,
             min_similarity=min_similarity,
         )
+        return enrich_results_with_google_scholar(query, primary_results)
 
     if settings.RAG_RETRIEVER_BACKEND.lower() == "chroma":
         store = ChromaVectorStore()
-        return search_vectorstore_with_query_fallback(
+        primary_results = search_vectorstore_with_query_fallback(
             store,
             original_query=query,
             corrected_query=corrected_query,
             top_k=top_k,
             min_similarity=min_similarity,
         )
+        return enrich_results_with_google_scholar(query, primary_results)
 
     retriever = MDWikiRetriever(top_k_results=top_k)
-    return retriever.search(query, top_k=top_k)
+    primary_results = retriever.search(query, top_k=top_k)
+    return enrich_results_with_google_scholar(query, primary_results)
 
 
 def search_vectorstore_with_query_fallback(
@@ -301,6 +305,51 @@ def annotate_query_metadata(
         result.metadata.setdefault("query_used", query_used)
         result.metadata.setdefault("query_was_corrected", query_was_corrected)
     return results
+
+
+def enrich_results_with_google_scholar(
+    query: str,
+    primary_results: list[VectorSearchResult],
+) -> list[VectorSearchResult]:
+    retriever = GoogleScholarRetriever()
+    if not retriever.is_configured:
+        return primary_results
+
+    try:
+        scholar_results = retriever.search(
+            query,
+            top_k=settings.GOOGLE_SCHOLAR_TOP_K_RESULTS,
+        )
+    except GoogleScholarAPIError:
+        return primary_results
+
+    return merge_unique_sources(primary_results, scholar_results)
+
+
+def merge_unique_sources(
+    primary_results: list[VectorSearchResult],
+    extra_results: list[VectorSearchResult],
+) -> list[VectorSearchResult]:
+    merged = list(primary_results)
+    seen = {source_identity(result) for result in merged}
+    for result in extra_results:
+        identity = source_identity(result)
+        if identity in seen:
+            continue
+        seen.add(identity)
+        merged.append(result)
+    return merged
+
+
+def source_identity(result: VectorSearchResult) -> str:
+    metadata = result.metadata
+    value = (
+        str(metadata.get("source_url") or "")
+        or str(metadata.get("document_id") or "")
+        or str(metadata.get("title") or "")
+        or result.id
+    )
+    return normalize_for_match(value)
 
 
 def log_rag_trace(
